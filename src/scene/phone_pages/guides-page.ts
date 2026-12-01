@@ -151,6 +151,35 @@ export class GuidesPage {
     this.scrollToLatest();
   }
 
+  public showResolvedOutcome(message: string): void {
+    this.show();
+    const outcome = document.createElement('article');
+    outcome.className = 'guide-resolved-outcome';
+    outcome.setAttribute('role', 'status');
+
+    const icon = document.createElement('span');
+    icon.className = 'guide-resolved-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = '✓';
+
+    const content = document.createElement('div');
+    content.className = 'guide-resolved-copy';
+
+    const title = document.createElement('strong');
+    title.textContent = 'Reported as resolved';
+
+    const detail = document.createElement('p');
+    detail.textContent = message;
+
+    const note = document.createElement('small');
+    note.textContent = 'This is based on your report; the simulator cannot verify the cause or confirm a repair.';
+
+    content.append(title, detail, note);
+    outcome.append(icon, content);
+    this.history.appendChild(outcome);
+    this.scrollToLatest();
+  }
+
   private requireElement<T extends HTMLElement>(selector: string): T {
     const element = this.element.querySelector<T>(selector);
     if (!element) {

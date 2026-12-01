@@ -350,6 +350,8 @@ class DiagnosticAnimationApp {
     }
     if (hasTechnicianRecommendation) {
       this.conversation.showTechnicianOutcome(message);
+    } else {
+      this.conversation.showResolvedOutcome(message);
     }
     this.conversation.showNewCase();
   }

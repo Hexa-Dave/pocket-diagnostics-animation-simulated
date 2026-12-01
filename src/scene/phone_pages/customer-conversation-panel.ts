@@ -82,6 +82,11 @@ export class CustomerConversationPanel {
     this.conversationPage.showTechnicianOutcome(message);
   }
 
+  public showResolvedOutcome(message: string): void {
+    this.showConversation();
+    this.conversationPage.showResolvedOutcome(message);
+  }
+
   private showConversation(): void {
     this.pages.show('guides');
     this.conversationPage.show();

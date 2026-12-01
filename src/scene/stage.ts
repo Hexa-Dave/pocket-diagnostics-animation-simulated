@@ -402,9 +402,9 @@ export class PocketDiagnosticsStage {
   }
 
   public setOutcome(outcome: DiagnosticOutcome, message: string): void {
-    if (outcome === 'contact_technician') {
+    if (outcome === 'resolved' || outcome === 'contact_technician') {
       this.outcomeBanner.container.visible = false;
-      this.currentStatus.text = 'Session ended';
+      this.currentStatus.text = outcome === 'resolved' ? 'Resolved in Guides' : 'Session ended';
       return;
     }
 
@@ -416,19 +416,10 @@ export class PocketDiagnosticsStage {
     this.outcomeBanner.body.style.fontSize = 14;
     this.outcomeBanner.body.style.wordWrapWidth = 180;
 
-    switch (outcome) {
-      case 'resolved':
-        this.outcomeBanner.icon.circle(0, 0, 20).fill(0x55c8a5);
-        this.outcomeBanner.icon.moveTo(-9, 0).lineTo(-2, 7).lineTo(11, -8).stroke({ color: 0x073a36, width: 4 });
-        this.outcomeBanner.title.text = 'Resolved / permitted';
-        break;
-      case 'contact_provider':
-        this.outcomeBanner.icon.poly([-20, 17, 0, -19, 20, 17]).fill(0xffc35c);
-        this.outcomeBanner.icon.moveTo(0, -8).lineTo(0, 5).stroke({ color: 0x543a08, width: 3 });
-        this.outcomeBanner.icon.circle(0, 11, 1.8).fill(0x543a08);
-        this.outcomeBanner.title.text = 'Contact provider';
-        break;
-    }
+    this.outcomeBanner.icon.poly([-20, 17, 0, -19, 20, 17]).fill(0xffc35c);
+    this.outcomeBanner.icon.moveTo(0, -8).lineTo(0, 5).stroke({ color: 0x543a08, width: 3 });
+    this.outcomeBanner.icon.circle(0, 11, 1.8).fill(0x543a08);
+    this.outcomeBanner.title.text = 'Contact provider';
 
     this.outcomeBanner.body.text = message;
     const cardCenterX = OUTCOME_CENTER_X;
