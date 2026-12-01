@@ -1,21 +1,22 @@
 import type { NodeId } from '../integration/animation-events';
 
 export const SYMPTOMS = [
-  { code: 'A', label: 'Not turning on', departments: ['A', 'B', 'C', 'D', 'E', 'H', 'J', 'K'] },
-  { code: 'B', label: 'Making loud noise', departments: ['A', 'B', 'C', 'D', 'E', 'H', 'I', 'J', 'K'] },
-  { code: 'C', label: 'Not heating', departments: ['A', 'B', 'C', 'D', 'E', 'H', 'I', 'J', 'K'] },
-  { code: 'D', label: 'Not cooling', departments: ['A', 'B', 'C', 'D', 'E', 'H', 'I', 'J', 'K'] },
-  { code: 'E', label: 'Leaking water', departments: ['A', 'B', 'C', 'D', 'E', 'H', 'I', 'J', 'K'] },
-  { code: 'F', label: 'Not draining', departments: ['A', 'B', 'C', 'D', 'E', 'H', 'I', 'J', 'K'] },
-  { code: 'G', label: 'Vibrating excessively', departments: ['A', 'B', 'C', 'D', 'E', 'H', 'I', 'J', 'K'] },
-  { code: 'H', label: 'Error code on display', departments: ['A', 'B', 'C', 'D', 'E', 'H', 'I', 'J', 'K'] },
-  { code: 'I', label: 'Door not sealing', departments: ['A', 'B', 'C', 'D', 'E', 'H', 'I', 'J', 'K'] },
-  { code: 'J', label: 'Burning smell', departments: ['A', 'B', 'C', 'D', 'E', 'H', 'J', 'K'] },
-  { code: 'K', label: 'Tripping breaker', departments: ['A', 'B', 'C', 'D', 'E', 'H', 'J', 'K'] },
-  { code: 'L', label: 'Not spinning', departments: ['A', 'B', 'C', 'D', 'E', 'H', 'I', 'J', 'K'] }
+  { code: 'A', label: 'Not turning on', category: 'warranty', departments: ['A', 'B', 'C', 'D', 'E', 'H', 'J', 'K'] },
+  { code: 'B', label: 'Making loud noise', category: 'diy', departments: ['A', 'B', 'C', 'D', 'E', 'H', 'I', 'J', 'K'] },
+  { code: 'C', label: 'Not heating', category: 'warranty', departments: ['A', 'B', 'C', 'D', 'E', 'H', 'I', 'J', 'K'] },
+  { code: 'D', label: 'Not cooling', category: 'warranty', departments: ['A', 'B', 'C', 'D', 'E', 'H', 'I', 'J', 'K'] },
+  { code: 'E', label: 'Leaking water', category: 'warranty', departments: ['A', 'B', 'C', 'D', 'E', 'H', 'I', 'J', 'K'] },
+  { code: 'F', label: 'Not draining', category: 'diy', departments: ['A', 'B', 'C', 'D', 'E', 'H', 'I', 'J', 'K'] },
+  { code: 'G', label: 'Vibrating excessively', category: 'diy', departments: ['A', 'B', 'C', 'D', 'E', 'H', 'I', 'J', 'K'] },
+  { code: 'H', label: 'Error code on display', category: 'diy', departments: ['A', 'B', 'C', 'D', 'E', 'H', 'I', 'J', 'K'] },
+  { code: 'I', label: 'Door not sealing', category: 'diy', departments: ['A', 'B', 'C', 'D', 'E', 'H', 'I', 'J', 'K'] },
+  { code: 'J', label: 'Burning smell', category: 'warranty', departments: ['A', 'B', 'C', 'D', 'E', 'H', 'J', 'K'] },
+  { code: 'K', label: 'Tripping breaker', category: 'warranty', departments: ['A', 'B', 'C', 'D', 'E', 'H', 'J', 'K'] },
+  { code: 'L', label: 'Not spinning', category: 'warranty', departments: ['A', 'B', 'C', 'D', 'E', 'H', 'I', 'J', 'K'] }
 ] as const satisfies readonly {
   code: string;
   label: string;
+  category: 'diy' | 'warranty';
   departments: readonly NodeId[];
 }[];
 
@@ -27,6 +28,11 @@ export interface CustomerInput {
   age: boolean;
   insuranceWarranty: boolean;
   symptoms: string[];
+  applianceDescription?: string;
+  modelDescription?: string;
+  ageDescription?: string;
+  scanDescription?: string;
+  evidenceDescription?: string[];
 }
 
 export function resolveSymptomWorkflow(input: CustomerInput): {

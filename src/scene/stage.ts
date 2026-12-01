@@ -2,18 +2,22 @@ import { Application, Assets, Container, Graphics, Sprite, Text, TextStyle } fro
 import { gsap } from 'gsap';
 import type { BlockReason, DiagnosticOutcome, NodeId } from '../integration/animation-events';
 import { NODE_DEFINITIONS, getNodeConfig } from '../nodes/node-config';
-import type { CustomerInput } from '../nodes/symptom-workflows';
 import { createBackground } from './background';
 import { createCentralEngineScene } from './central-engine-scene';
 import { createDepartmentNodeVisual } from './department-scenes';
 import { createOutcomeBanner } from './outcome-scenes';
 
-const SCENE_WIDTH = 1600;
+const SCENE_WIDTH = 1750;
 const SCENE_HEIGHT = 900;
-const CONVERSATION_PANEL_X = 1300;
-const CONVERSATION_ART_POSITION = { x: 1180, y: 447.5 };
-const VISUAL_NODE_IDS: NodeId[] = ['customer_input', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K'];
-const ENGINE_POSITION = { x: 750, y: 460 };
+const PHONE_SCREEN_X = 1274;
+const PHONE_SCREEN_WIDTH = 474;
+const PHONE_SCREEN_TOP = 6;
+const PHONE_SCREEN_HEIGHT = 1045;
+const PHONE_TITLE_HEIGHT_RATIO = 0.7;
+const CONVERSATION_ART_POSITION = { x: 1120, y: 447.5 };
+const VISUAL_NODE_IDS: NodeId[] = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K'];
+const ENGINE_POSITION = { x: 610, y: 460 };
+const OUTCOME_CENTER_X = 1130;
 const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export class PocketDiagnosticsStage {
@@ -25,7 +29,6 @@ export class PocketDiagnosticsStage {
   private readonly signalLayer = new Container();
   private readonly activeSignals: Graphics[] = [];
   private readonly loadedAssets = new Set<string>();
-  private activeRipple: Container | undefined;
   private readonly currentStatus = new Text({
     text: 'Waiting for case input',
     style: new TextStyle({
@@ -76,8 +79,8 @@ export class PocketDiagnosticsStage {
 
   public constructor(
     private readonly host: HTMLElement,
-    private readonly onCustomerInputSubmit?: (input: CustomerInput) => void,
-    private readonly conversationOverlay?: HTMLElement
+    private readonly conversationOverlay?: HTMLElement,
+    private readonly sideTitleOverlay?: HTMLElement
   ) {
     this.app = new Application();
     this.ready = this.initialize();
@@ -111,41 +114,38 @@ export class PocketDiagnosticsStage {
       }
     }));
 
-    this.root = new Container();
-    this.app.stage.addChild(this.root);
-    createBackground(this.root);
-
     const centralEngineConfig = getNodeConfig('central_engine');
     if (!centralEngineConfig) {
       throw new Error('Missing visual configuration for node "central_engine"');
     }
+    const departmentConfigs = VISUAL_NODE_IDS.map((nodeId) => {
+      const config = getNodeConfig(nodeId);
+      if (!config) {
+        throw new Error(`Missing visual configuration for node "${nodeId}"`);
+      }
+      return config;
+    });
+
+    this.root = new Container();
+    this.app.stage.addChild(this.root);
+    createBackground(this.root, centralEngineConfig.position, departmentConfigs);
     createCentralEngineScene(
       this.root,
       centralEngineConfig,
       centralEngineConfig.asset !== null && this.loadedAssets.has(centralEngineConfig.asset)
     );
 
-    for (const nodeId of VISUAL_NODE_IDS) {
-      const config = getNodeConfig(nodeId);
-      if (!config) {
-        throw new Error(`Missing visual configuration for node "${nodeId}"`);
-      }
+    for (const config of departmentConfigs) {
       const view = createDepartmentNodeVisual(
         config,
-        config.asset !== null && this.loadedAssets.has(config.asset),
-        nodeId === 'customer_input'
-          ? this.onCustomerInputSubmit
-          : undefined
+        config.asset !== null && this.loadedAssets.has(config.asset)
       );
-      this.nodeVisuals.set(nodeId, view);
+      this.nodeVisuals.set(config.id, view);
       this.root.addChild(view.container);
     }
 
     this.createConversationPanel();
-    const technicianAsset = getNodeConfig('outcome_technician')?.asset;
-    this.outcomeBanner = createOutcomeBanner(
-      technicianAsset && this.loadedAssets.has(technicianAsset) ? technicianAsset : undefined
-    );
+    this.outcomeBanner = createOutcomeBanner();
     this.root.addChild(this.outcomeBanner.container);
     this.app.stage.eventMode = 'passive';
 
@@ -160,7 +160,7 @@ export class PocketDiagnosticsStage {
     this.fitScene(width, height);
   }
 
-  public reset(preserveCustomerInput = false): void {
+  public reset(): void {
     if (!this.root) {
       return;
     }
@@ -175,15 +175,13 @@ export class PocketDiagnosticsStage {
     );
     for (const [nodeId, view] of this.nodeVisuals) {
       gsap.killTweensOf(view.art.scale);
+      gsap.killTweensOf(view.badge.scale);
       view.art.alpha = 0.88;
       view.art.scale.set(1);
-      if (!preserveCustomerInput) {
-        view.resetInput();
-      }
+      view.badge.scale.set(1);
       this.setNodeStatus(nodeId, 'Waiting');
     }
 
-    this.clearActiveRipple();
     this.outcomeBanner.container.visible = false;
     this.clearSignals();
   }
@@ -211,12 +209,22 @@ export class PocketDiagnosticsStage {
 
     view.art.alpha = 1;
     this.setNodeStatus(nodeId, 'In progress');
-    this.showActiveRipple(nodeId);
     gsap.killTweensOf(view.art.scale);
+    gsap.killTweensOf(view.badge.scale);
+    view.art.scale.set(1);
+    view.badge.scale.set(1);
     if (!REDUCED_MOTION) {
       gsap.to(view.art.scale, {
         x: 1.07,
         y: 1.07,
+        duration: 0.65,
+        ease: 'sine.inOut',
+        yoyo: true,
+        repeat: -1
+      });
+      gsap.to(view.badge.scale, {
+        x: 1.035,
+        y: 1.035,
         duration: 0.65,
         ease: 'sine.inOut',
         yoyo: true,
@@ -241,8 +249,9 @@ export class PocketDiagnosticsStage {
     }
 
     gsap.killTweensOf(view.art.scale);
+    gsap.killTweensOf(view.badge.scale);
     view.art.scale.set(1);
-    this.clearActiveRipple(nodeId);
+    view.badge.scale.set(1);
     this.setNodeStatus(nodeId, 'Completed');
     this.currentStatus.text = `${getNodeConfig(nodeId)?.displayName ?? nodeId} completed: ${summary}`;
   }
@@ -255,7 +264,9 @@ export class PocketDiagnosticsStage {
     }
 
     gsap.killTweensOf(view.art.scale);
-    this.clearActiveRipple(nodeId);
+    gsap.killTweensOf(view.badge.scale);
+    view.art.scale.set(1);
+    view.badge.scale.set(1);
     view.art.alpha = 1;
     this.setNodeStatus(nodeId, `Blocked · ${reason}`);
     if (!REDUCED_MOTION) {
@@ -266,7 +277,19 @@ export class PocketDiagnosticsStage {
         ease: 'sine.inOut',
         yoyo: true,
         repeat: 3,
-        onComplete: () => view.art.scale.set(1)
+        onComplete: () => {
+          view.art.scale.set(1);
+          view.badge.scale.set(1);
+        }
+      });
+      gsap.to(view.badge.scale, {
+        x: 1.025,
+        y: 1.025,
+        duration: 0.3,
+        ease: 'sine.inOut',
+        yoyo: true,
+        repeat: 3,
+        onComplete: () => view.badge.scale.set(1)
       });
     }
     this.currentStatus.text = `Blocked: ${reason}`;
@@ -290,6 +313,17 @@ export class PocketDiagnosticsStage {
     this.currentStatus.text = 'Engine synthesis complete';
   }
 
+  public sendCustomerInputToEngine(onComplete: () => void): void {
+    this.createArrowSignal(
+      CONVERSATION_ART_POSITION.x,
+      CONVERSATION_ART_POSITION.y,
+      ENGINE_POSITION.x,
+      ENGINE_POSITION.y,
+      0x7ae2ff,
+      onComplete
+    );
+  }
+
   public showGuidance(text: string, messageId: string): void {
     this.guidanceText.text = text;
     this.customerResponse.position.y = Math.max(
@@ -297,7 +331,13 @@ export class PocketDiagnosticsStage {
       this.guidanceText.position.y + this.guidanceText.height + 8
     );
     this.currentStatus.text = `Guidance message ${messageId}`;
-    this.createSignal(ENGINE_POSITION.x, ENGINE_POSITION.y, 1190, 410, 0x7ae2ff);
+    this.createArrowSignal(
+      ENGINE_POSITION.x,
+      ENGINE_POSITION.y,
+      CONVERSATION_ART_POSITION.x,
+      CONVERSATION_ART_POSITION.y,
+      0x7ae2ff
+    );
     gsap.fromTo(this.guidanceText.scale, { x: 0.97, y: 0.97 }, { x: 1, y: 1, duration: 0.25, ease: 'power1.out' });
   }
 
@@ -312,7 +352,7 @@ export class PocketDiagnosticsStage {
       return;
     }
 
-    this.createSignal(
+    this.createArrowSignal(
       CONVERSATION_ART_POSITION.x,
       CONVERSATION_ART_POSITION.y,
       ENGINE_POSITION.x,
@@ -336,10 +376,21 @@ export class PocketDiagnosticsStage {
       if (view) {
         this.setNodeStatus(nodeId, 'Re-evaluating');
         gsap.killTweensOf(view.art.scale);
+        gsap.killTweensOf(view.badge.scale);
+        view.art.scale.set(1);
+        view.badge.scale.set(1);
         if (!REDUCED_MOTION) {
           gsap.to(view.art.scale, {
             x: 1.07,
             y: 1.07,
+            duration: 0.65,
+            ease: 'sine.inOut',
+            yoyo: true,
+            repeat: -1
+          });
+          gsap.to(view.badge.scale, {
+            x: 1.035,
+            y: 1.035,
             duration: 0.65,
             ease: 'sine.inOut',
             yoyo: true,
@@ -351,31 +402,19 @@ export class PocketDiagnosticsStage {
   }
 
   public setOutcome(outcome: DiagnosticOutcome, message: string): void {
-    this.outcomeBanner.container.visible = true;
-    this.outcomeBanner.icon.clear();
-    this.outcomeBanner.icon.visible = outcome !== 'contact_technician';
-    if (this.outcomeBanner.technicianArtwork) {
-      this.outcomeBanner.technicianArtwork.visible = outcome === 'contact_technician';
+    if (outcome === 'contact_technician') {
+      this.outcomeBanner.container.visible = false;
+      this.currentStatus.text = 'Session ended';
+      return;
     }
 
-    if (outcome === 'contact_technician') {
-      const cardCenterX = 1450;
-      const cardWidth = 260;
-      const cardPadding = 16;
-      this.outcomeBanner.panel.position.set(cardCenterX, 0);
-      this.outcomeBanner.technicianArtwork?.position.set(cardCenterX, 432);
-      this.outcomeBanner.title.anchor.set(0.5, 0);
-      this.outcomeBanner.title.position.set(cardCenterX, 500);
-      this.outcomeBanner.title.style.wordWrapWidth = cardWidth - cardPadding * 2;
-      this.outcomeBanner.body.anchor.set(0.5, 0);
-      this.outcomeBanner.body.style.fontSize = 12;
-      this.outcomeBanner.body.style.wordWrapWidth = cardWidth - cardPadding * 2;
-    } else {
-      this.outcomeBanner.title.anchor.set(0.5, 0);
-      this.outcomeBanner.body.anchor.set(0.5, 0);
-      this.outcomeBanner.body.style.fontSize = 14;
-      this.outcomeBanner.body.style.wordWrapWidth = 210;
-    }
+    this.outcomeBanner.container.visible = true;
+    this.outcomeBanner.icon.clear();
+    this.outcomeBanner.icon.visible = true;
+    this.outcomeBanner.title.anchor.set(0.5, 0);
+    this.outcomeBanner.body.anchor.set(0.5, 0);
+    this.outcomeBanner.body.style.fontSize = 14;
+    this.outcomeBanner.body.style.wordWrapWidth = 180;
 
     switch (outcome) {
       case 'resolved':
@@ -389,61 +428,40 @@ export class PocketDiagnosticsStage {
         this.outcomeBanner.icon.circle(0, 11, 1.8).fill(0x543a08);
         this.outcomeBanner.title.text = 'Contact provider';
         break;
-      case 'contact_technician':
-        this.outcomeBanner.title.text = 'Contact Qualified Technician';
-        break;
     }
 
     this.outcomeBanner.body.text = message;
-    if (outcome !== 'contact_technician') {
-      const cardCenterX = 1450;
-      const cardWidth = 250;
-      const cardTop = 350;
-      const cardPadding = 18;
-      const iconY = cardTop + 35;
-      this.outcomeBanner.icon.position.set(cardCenterX, iconY);
-      this.outcomeBanner.title.position.set(cardCenterX, cardTop + 60);
-      this.outcomeBanner.body.position.set(
-        cardCenterX,
-        this.outcomeBanner.title.position.y + this.outcomeBanner.title.height + 10
-      );
-      const cardHeight = this.outcomeBanner.body.position.y
-        + this.outcomeBanner.body.height
-        + cardPadding
-        - cardTop;
-      this.outcomeBanner.panel.position.set(cardCenterX, cardTop);
-      this.outcomeBanner.panel.clear()
-        .roundRect(-cardWidth / 2, 0, cardWidth, cardHeight, 16)
-        .fill({ color: 0x0b3340, alpha: 0.96 })
-        .roundRect(-cardWidth / 2, 0, cardWidth, cardHeight, 16)
-        .stroke({ color: 0x78cad6, alpha: 0.8, width: 2 });
-    } else {
-      const cardCenterX = 1450;
-      const cardTop = 350;
-      this.outcomeBanner.body.position.set(
-        cardCenterX,
-        this.outcomeBanner.title.position.y + this.outcomeBanner.title.height + 8
-      );
-      const cardPadding = 16;
-      const cardHeight = this.outcomeBanner.body.position.y
-        + this.outcomeBanner.body.height
-        + cardPadding
-        - cardTop;
-      this.outcomeBanner.panel.clear()
-        .roundRect(-130, cardTop, 260, cardHeight, 16)
-        .fill({ color: 0x0b3340, alpha: 0.96 })
-        .roundRect(-130, cardTop, 260, cardHeight, 16)
-        .stroke({ color: 0x78cad6, alpha: 0.8, width: 2 });
-    }
+    const cardCenterX = OUTCOME_CENTER_X;
+    const cardWidth = 250;
+    const cardTop = 350;
+    const cardPadding = 18;
+    const iconY = cardTop + 35;
+    this.outcomeBanner.icon.position.set(cardCenterX, iconY);
+    this.outcomeBanner.title.position.set(cardCenterX, cardTop + 60);
+    this.outcomeBanner.body.position.set(
+      cardCenterX,
+      this.outcomeBanner.title.position.y + this.outcomeBanner.title.height + 10
+    );
+    const cardHeight = this.outcomeBanner.body.position.y
+      + this.outcomeBanner.body.height
+      + cardPadding
+      - cardTop;
+    this.outcomeBanner.panel.position.set(cardCenterX, cardTop);
+    this.outcomeBanner.panel.clear()
+      .roundRect(-cardWidth / 2, 0, cardWidth, cardHeight, 16)
+      .fill({ color: 0x0b3340, alpha: 0.96 })
+      .roundRect(-cardWidth / 2, 0, cardWidth, cardHeight, 16)
+      .stroke({ color: 0x78cad6, alpha: 0.8, width: 2 });
     this.currentStatus.text = 'Session ended';
   }
 
   public endSession(): void {
     this.currentStatus.text = 'Session ended';
-    this.clearActiveRipple();
     for (const view of this.nodeVisuals.values()) {
       gsap.killTweensOf(view.art.scale);
+      gsap.killTweensOf(view.badge.scale);
       view.art.scale.set(1);
+      view.badge.scale.set(1);
     }
   }
 
@@ -451,20 +469,20 @@ export class PocketDiagnosticsStage {
     this.destroyed = true;
     this.resizeObserver?.disconnect();
     this.clearSignals();
-    gsap.killTweensOf(this.root);
+    for (const view of this.nodeVisuals.values()) {
+      gsap.killTweensOf(view.art.scale);
+      gsap.killTweensOf(view.badge.scale);
+    }
+    gsap.killTweensOf(this.guidanceText.scale);
+    if (this.root) {
+      gsap.killTweensOf(this.root);
+    }
     if (this.pixiInitialized) {
       this.app.destroy(true, { children: true, texture: false });
     }
   }
 
   private createConversationPanel(): void {
-    const panel = new Graphics()
-      .roundRect(CONVERSATION_PANEL_X, 105, 340, 220, 16)
-      .fill({ color: 0x0b3340, alpha: 0.94 })
-      .roundRect(CONVERSATION_PANEL_X, 105, 340, 220, 16)
-      .stroke({ color: 0x477f8d, alpha: 0.85, width: 2 });
-    this.root.addChild(panel);
-
     const conversationAsset = getNodeConfig('conversation')?.asset;
     if (conversationAsset && this.loadedAssets.has(conversationAsset)) {
       const conversationNode = getNodeConfig('conversation');
@@ -481,24 +499,10 @@ export class PocketDiagnosticsStage {
       this.root.addChild(artwork);
     }
 
-    const heading = new Text({
-      text: 'CUSTOMER CONVERSATION',
-      style: new TextStyle({
-        fontFamily: 'Segoe UI, sans-serif',
-        fontSize: 13,
-        fill: 0x7ce5f0,
-        fontWeight: '800',
-        letterSpacing: 0.5
-      })
-    });
-    heading.position.set(CONVERSATION_PANEL_X + 18, 121);
-    this.root.addChild(heading);
-
-    this.caseLabel.position.set(CONVERSATION_PANEL_X + 18, 146);
-    this.currentStatus.position.set(CONVERSATION_PANEL_X + 18, 169);
-    this.guidanceText.position.set(CONVERSATION_PANEL_X + 18, 191);
-    this.customerResponse.position.set(CONVERSATION_PANEL_X + 18, 245);
-    this.root.addChild(this.caseLabel, this.currentStatus, this.guidanceText, this.customerResponse);
+    this.caseLabel.visible = false;
+    this.currentStatus.visible = false;
+    this.guidanceText.visible = false;
+    this.customerResponse.visible = false;
   }
 
   private createSignal(
@@ -510,22 +514,69 @@ export class PocketDiagnosticsStage {
     onComplete?: () => void
   ): void {
     const pulse = new Graphics().circle(0, 0, 7).fill(color);
-    this.signalLayer.addChild(pulse);
+    this.animateSignal(pulse, fromX, fromY, toX, toY, onComplete);
+  }
+
+  private createArrowSignal(
+    fromX: number,
+    fromY: number,
+    toX: number,
+    toY: number,
+    color: number,
+    onComplete?: () => void
+  ): void {
+    const arrow = new Graphics()
+      .moveTo(-30, -18)
+      .lineTo(0, 0)
+      .lineTo(-30, 18)
+      .moveTo(-30, -18)
+      .lineTo(-30, 18)
+      .stroke({ color, alpha: 0.45, width: 12 })
+      .moveTo(-30, -18)
+      .lineTo(0, 0)
+      .lineTo(-30, 18)
+      .moveTo(-30, -18)
+      .lineTo(-30, 18)
+      .stroke({ color, width: 6 });
+    const rotation = Math.atan2(toY - fromY, toX - fromX);
+    this.animateSignal(arrow, fromX, fromY, toX, toY, onComplete, rotation, 2, 2.6, 0.4);
+  }
+
+  private animateSignal(
+    signal: Graphics,
+    fromX: number,
+    fromY: number,
+    toX: number,
+    toY: number,
+    onComplete?: () => void,
+    rotation?: number,
+    scaleTo = 1,
+    duration = 1.25,
+    endAlpha = 0.2
+  ): void {
+    this.signalLayer.addChild(signal);
     this.root.addChild(this.signalLayer);
-    this.activeSignals.push(pulse);
+    this.activeSignals.push(signal);
+    if (scaleTo !== 1) {
+      gsap.fromTo(
+        signal.scale,
+        { x: 1, y: 1 },
+        { x: scaleTo, y: scaleTo, duration, ease: 'power1.inOut' }
+      );
+    }
     gsap.fromTo(
-      pulse,
-      { x: fromX, y: fromY, alpha: 1 },
+      signal,
+      { x: fromX, y: fromY, alpha: 1, ...(rotation === undefined ? {} : { rotation }) },
       {
         x: toX,
         y: toY,
-        alpha: 0.2,
-        duration: 1.25,
+        alpha: endAlpha,
+        duration,
         ease: 'power1.inOut',
         onComplete: () => {
-          this.signalLayer.removeChild(pulse);
-          pulse.destroy();
-          const index = this.activeSignals.indexOf(pulse);
+          this.signalLayer.removeChild(signal);
+          signal.destroy();
+          const index = this.activeSignals.indexOf(signal);
           if (index >= 0) {
             this.activeSignals.splice(index, 1);
           }
@@ -538,75 +589,17 @@ export class PocketDiagnosticsStage {
   private clearSignals(): void {
     for (const signal of this.activeSignals) {
       gsap.killTweensOf(signal);
+      gsap.killTweensOf(signal.scale);
       signal.destroy();
     }
     this.activeSignals.length = 0;
     this.signalLayer.removeChildren();
   }
 
-  private showActiveRipple(nodeId: NodeId): void {
-    this.clearActiveRipple();
-    if (REDUCED_MOTION || nodeId === 'customer_input') {
-      return;
-    }
-
-    const config = getNodeConfig(nodeId);
-    if (!config) {
-      return;
-    }
-
-    const ripple = new Container();
-    ripple.label = nodeId;
-    ripple.position.set(
-      config.position.x,
-      config.position.y + config.height / 2 - 28
-    );
-    for (let index = 0; index < 3; index += 1) {
-      const ring = new Graphics()
-        .ellipse(0, 0, 42, 10)
-        .stroke({ color: 0x7ae2ff, alpha: 0.75, width: 2 });
-      ripple.addChild(ring);
-      gsap.fromTo(
-        ring,
-        { alpha: 0.75, scale: 0.35 },
-        {
-          alpha: 0,
-          scale: 1.65,
-          duration: 1.6,
-          delay: index * 0.48,
-          repeat: -1,
-          ease: 'sine.out'
-        }
-      );
-    }
-
-    const nodeContainer = this.nodeVisuals.get(nodeId)?.container;
-    const nodeIndex = nodeContainer ? this.root.children.indexOf(nodeContainer) : -1;
-    if (nodeIndex >= 0) {
-      this.root.addChildAt(ripple, nodeIndex);
-    } else {
-      this.root.addChild(ripple);
-    }
-    this.activeRipple = ripple;
-  }
-
-  private clearActiveRipple(nodeId?: NodeId): void {
-    if (!this.activeRipple || (nodeId && this.activeRipple.label !== nodeId)) {
-      return;
-    }
-    for (const ring of this.activeRipple.children) {
-      gsap.killTweensOf(ring);
-    }
-    this.activeRipple.parent?.removeChild(this.activeRipple);
-    this.activeRipple.destroy({ children: true });
-    this.activeRipple = undefined;
-  }
-
   private setNodeStatus(nodeId: NodeId, status: string): void {
     const view = this.nodeVisuals.get(nodeId);
-    const config = getNodeConfig(nodeId);
-    if (view && config) {
-      view.label.text = `${config.displayName}\n${status}`;
+    if (view) {
+      view.setStatus(status);
     }
   }
 
@@ -618,16 +611,30 @@ export class PocketDiagnosticsStage {
     if (!this.root || width <= 0 || height <= 0) {
       return;
     }
-    const scale = Math.min(width / SCENE_WIDTH, height / SCENE_HEIGHT);
+    const scale = Math.min(
+      width / SCENE_WIDTH,
+      height / SCENE_HEIGHT,
+      Math.max(0, (height - PHONE_SCREEN_TOP * 2) / PHONE_SCREEN_HEIGHT)
+    );
+    const phoneFontScale = Math.max(scale, 0.7);
     this.root.scale.set(scale);
     this.root.position.set((width - SCENE_WIDTH * scale) / 2, (height - SCENE_HEIGHT * scale) / 2);
     if (this.conversationOverlay) {
-      this.conversationOverlay.style.left = `${this.root.position.x + CONVERSATION_PANEL_X * scale}px`;
-      this.conversationOverlay.style.top = `${this.root.position.y + 105 * scale}px`;
+      this.conversationOverlay.style.left = `${this.root.position.x + PHONE_SCREEN_X * scale}px`;
+      this.conversationOverlay.style.top = `${PHONE_SCREEN_TOP}px`;
       this.conversationOverlay.style.transform = `scale(${scale})`;
-      this.conversationOverlay.style.setProperty('--conversation-font-13', `${13 / scale}px`);
-      this.conversationOverlay.style.setProperty('--conversation-font-12', `${12 / scale}px`);
-      this.conversationOverlay.style.setProperty('--conversation-font-11', `${11 / scale}px`);
+      this.conversationOverlay.style.setProperty('--conversation-font-13', `${13 / phoneFontScale}px`);
+      this.conversationOverlay.style.setProperty('--conversation-font-12', `${12 / phoneFontScale}px`);
+      this.conversationOverlay.style.setProperty('--conversation-font-11', `${11 / phoneFontScale}px`);
+    }
+    if (this.sideTitleOverlay) {
+      const titleHeight = PHONE_SCREEN_HEIGHT * PHONE_TITLE_HEIGHT_RATIO;
+      const phoneRight = this.root.position.x + (PHONE_SCREEN_X + PHONE_SCREEN_WIDTH) * scale;
+      this.sideTitleOverlay.style.left = `${width - phoneRight}px`;
+      this.sideTitleOverlay.style.top =
+        `${PHONE_SCREEN_TOP + (PHONE_SCREEN_HEIGHT - titleHeight) * scale / 2}px`;
+      this.sideTitleOverlay.style.transform = `scale(${scale})`;
+      this.sideTitleOverlay.style.setProperty('--side-title-length', `${titleHeight}px`);
     }
   }
 }

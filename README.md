@@ -21,7 +21,7 @@ GSAP animation shell with:
 - a central Expert Guidance Engine visual;
 - a fixed workflow layout with status-driven department labels;
 - customer and outcome panels;
-- an input-driven simulated workflow for multiple selected customer symptoms;
+- an interactive, simulated symptom interview connected to the phone dashboard;
 - a typed event adapter compatible with the documented host integration.
 
 The scene uses a fixed 1600 × 900 logical layout and scales uniformly to fit
@@ -36,17 +36,38 @@ connections, effects, and outcome panels directly rather than loading separate
 image assets for them. The full flattened reference infographic is not used as
 the scene.
 
-### Input-driven demo
+### Phone dashboard and simulated workflow
 
-The Customer Input Features panel accepts appliance, model, age,
-insurance/warranty, and one or more symptom selections (A–L). Any unchecked
-appliance, model, or age field is requested through Customer Conversation
-before the symptom route begins. Selecting insurance/warranty includes the
-coverage review when the workflow reaches a repair decision. When multiple
-symptoms are selected, the system completes the interview for each symptom in
-order before starting the next. Safety escalation can pause the sequence.
-The routes are illustrative only and do not diagnose the appliance or determine
-repair advice.
+The phone simulator is visible from startup with a demo appliance dashboard.
+`Register New Appliance` adds a local appliance record to the account list and
+the case-appliance selector; QR/tag reading is not available in this preview.
+Diagnostics collects age, symptoms, optional coverage review, and evidence
+references for the selected appliance. `Start Guided Self-Diagnosis` takes
+that case to Scan, where supported Category 1 examples are looked up in the
+local demo case library. Scan displays illustrative match, duration, and
+success estimates with non-invasive guidance. Category 2 symptoms do not
+receive DIY steps and instead recommend a professional assessment with low
+confidence percentage randomly selected from 1–20% per symptom per case and no
+duration estimate. Continuing from Scan opens Guides as a conversation-only
+page and starts the simulated customer exchange and applicable department
+animations. The Scan “Too Intimidating?” action opens Safety at its dispatch
+panel; that button stays on Safety and confirms that no request was sent.
+Safety concerns in Guides also reveal technician contact guidance, and
+completed cases can be reset from Guides. The Safety tab presents a
+model-manual-dependent drain and sump maintenance example, consumer-rights
+references, and a demo status panel. It does not verify safe access, legal
+protections, telemetry, or technician dispatch.
+The profile avatar in each phone-page header opens the Account screen. Its
+return controls restore the previously viewed page; registered appliances are
+stored locally, and sample service details remain clearly marked as demo data.
+
+The simulation visualizes a workflow; it does not diagnose appliances, verify
+legal protections or warranty coverage, or prescribe repairs. The Scan page is
+a preview: its estimates are illustrative fixtures, not live sensor results,
+model-verified diagnoses, or validated success statistics. Evidence selections
+stay local and are not uploaded or analyzed. The technician-contact
+illustration appears in the phone conversation; technician dispatch and QR
+scanning are not connected to external services.
 
 Symptom A (`Not turning on`) has an interactive dishwasher demonstration.
 Expert Guidance asks about observable power response, safety warning signs,
@@ -371,11 +392,13 @@ permitted.
 
 ## 9. Demo workflow
 
-The Customer Input Features panel drives the simulated workflow. Multiple
-selected symptoms are combined into one route; only departments included in
-those symptom mappings activate. Selecting insurance/warranty adds both
-provider verification departments. No terminal outcome or repair decision is
-inferred from a symptom.
+The phone dashboard presents an interactive preview. Appliance registrations,
+case selection, and diagnostic intake are local to the browser. Diagnostics
+routes the case to Scan; the Scan action starts the simulated conversation and
+symptom route. Multiple selected symptoms are combined into one route; only
+departments included in those symptom mappings activate.
+Selecting insurance/warranty adds both provider verification departments. No
+terminal outcome or repair decision is inferred from a symptom.
 
 Use fictional/demo case content. Do not invent manufacturer-specific
 procedures, error-code meanings, safety instructions or repair claims.

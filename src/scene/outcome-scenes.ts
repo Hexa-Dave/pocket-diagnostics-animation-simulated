@@ -1,10 +1,9 @@
-import { Container, Graphics, Sprite, Text, TextStyle } from 'pixi.js';
+import { Container, Graphics, Text, TextStyle } from 'pixi.js';
 
-export function createOutcomeBanner(technicianArtworkPath?: string): {
+export function createOutcomeBanner(): {
   container: Container;
   panel: Graphics;
   icon: Graphics;
-  technicianArtwork: Sprite | null;
   title: Text;
   body: Text;
 } {
@@ -14,26 +13,12 @@ export function createOutcomeBanner(technicianArtworkPath?: string): {
     .fill({ color: 0x0b3340, alpha: 0.96 })
     .roundRect(-105, -75, 210, 150, 16)
     .stroke({ color: 0x78cad6, alpha: 0.8, width: 2 });
-  panel.position.set(1480, 475);
+  panel.position.set(1130, 475);
   container.addChild(panel);
 
   const icon = new Graphics();
-  icon.position.set(1480, 425);
+  icon.position.set(1130, 425);
   container.addChild(icon);
-
-  let technicianArtwork: Sprite | null = null;
-  if (technicianArtworkPath) {
-    technicianArtwork = Sprite.from(technicianArtworkPath);
-    technicianArtwork.anchor.set(0.5);
-    const scale = Math.min(
-      95 / technicianArtwork.texture.width,
-      128 / technicianArtwork.texture.height
-    );
-    technicianArtwork.scale.set(scale);
-    technicianArtwork.position.set(1480, 432);
-    technicianArtwork.visible = false;
-    container.addChild(technicianArtwork);
-  }
 
   const title = new Text({
     text: 'Session outcome',
@@ -48,7 +33,7 @@ export function createOutcomeBanner(technicianArtworkPath?: string): {
     })
   });
   title.anchor.set(0.5);
-  title.position.set(1480, 470);
+  title.position.set(1130, 470);
   container.addChild(title);
 
   const body = new Text({
@@ -64,9 +49,9 @@ export function createOutcomeBanner(technicianArtworkPath?: string): {
     })
   });
   body.anchor.set(0.5);
-  body.position.set(1480, 515);
+  body.position.set(1130, 515);
   container.addChild(body);
 
   container.visible = false;
-  return { container, panel, icon, technicianArtwork, title, body };
+  return { container, panel, icon, title, body };
 }

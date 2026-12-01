@@ -1,8 +1,8 @@
 import './styles/animation.css';
 import { DiagnosticStateAdapter } from './integration/diagnostic-state-adapter';
 import type { DiagnosticAnimationEvent, NodeId } from './integration/animation-events';
-import { resolveSymptomWorkflow, SYMPTOMS, type CustomerInput } from './nodes/symptom-workflows';
-import { CustomerConversationPanel } from './scene/customer-conversation';
+import { resolveSymptomWorkflow, SYMPTOMS } from './nodes/symptom-workflows';
+import { CustomerConversationPanel, type CustomerInput } from './scene/customer-conversation';
 import { PocketDiagnosticsStage } from './scene/stage';
 
 type AdditionalSymptomCode = 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L';
@@ -134,7 +134,7 @@ class DiagnosticAnimationApp {
   private caseNumber = 0;
   private selectedSymptoms: typeof SYMPTOMS[number][] = [];
   private currentSymptomIndex = 0;
-  private readonly symptomResults: Array<{ code: string; label: string; status: 'resolved' | 'technician' }> = [];
+  private readonly symptomResults: Array<{ label: string; status: 'resolved' | 'technician' }> = [];
 
   public constructor(container: HTMLElement) {
     container.innerHTML = `
@@ -154,11 +154,15 @@ class DiagnosticAnimationApp {
       throw new Error('Pocket Diagnostics app shell was not found');
     }
 
-    this.conversation = new CustomerConversationPanel(appShell);
+    this.conversation = new CustomerConversationPanel(
+      appShell,
+      (input) => this.startDemo(input),
+      () => this.resetDemo()
+    );
     this.stage = new PocketDiagnosticsStage(
       stageHost,
-      (input) => this.runInputWorkflow(input),
-      this.conversation.element
+      this.conversation.element,
+      this.conversation.titleRail
     );
     this.adapter = new DiagnosticStateAdapter(this.stage);
     void this.stage.ready.catch((error: unknown) => {
@@ -167,9 +171,10 @@ class DiagnosticAnimationApp {
     });
   }
 
-  private runInputWorkflow(input: CustomerInput): void {
+  public startDemo(input: CustomerInput): void {
     const workflow = resolveSymptomWorkflow(input);
     if (workflow.symptoms.length === 0) {
+      this.conversation.note('System', 'Select at least one symptom before starting a simulated check.');
       return;
     }
 
@@ -178,27 +183,75 @@ class DiagnosticAnimationApp {
     const generation = this.workflowGeneration;
     if (this.timerId !== undefined) {
       window.clearTimeout(this.timerId);
+      this.timerId = undefined;
     }
+
+    void this.stage.ready.then(
+      () => {
+        if (generation === this.workflowGeneration) {
+          this.beginDemo(input, workflow, generation);
+        }
+      },
+      (error: unknown) => {
+        console.error('Unable to start the diagnostic simulation', error);
+        this.conversation.note('System', 'The animation could not start. Please reload the simulator and try again.');
+      }
+    );
+  }
+
+  private beginDemo(
+    input: CustomerInput,
+    workflow: ReturnType<typeof resolveSymptomWorkflow>,
+    generation: number
+  ): void {
     this.selectedSymptoms = workflow.symptoms;
     this.currentSymptomIndex = 0;
     this.symptomResults.length = 0;
     this.currentCaseInput = input;
 
     this.caseNumber += 1;
-    this.stage.reset(true);
+    this.stage.reset();
     this.stage.setCaseLabel(`CASE-${String(this.caseNumber).padStart(3, '0')}`);
 
     const symptomSummary = workflow.symptoms
-      .map((symptom) => `${symptom.code}. ${symptom.label}`)
+      .map((symptom) => symptom.label)
       .join('; ');
-    this.dispatch({ type: 'CUSTOMER_INPUT_RECEIVED', summary: symptomSummary });
-    this.dispatch({ type: 'NODE_COMPLETED', nodeId: 'customer_input', summary: symptomSummary });
-    this.conversation.note('Customer', symptomSummary);
-    this.dispatch({ type: 'ENGINE_SYNTHESIS_STARTED' });
-    this.schedule(generation, 350, () => {
-      this.dispatch({ type: 'ENGINE_SYNTHESIS_COMPLETED' });
-      this.collectIdentificationDetails(input, generation, () => this.runNextSymptom(input, generation));
+    const caseDetails = [
+      input.applianceDescription ? `Appliance: ${input.applianceDescription}` : '',
+      input.modelDescription ? `Model: ${input.modelDescription}` : '',
+      input.ageDescription ? `Approximate age: ${input.ageDescription}` : '',
+      input.insuranceWarranty ? 'Manufacturer warranty / appliance insurance review requested' : '',
+      input.scanDescription,
+      ...(input.evidenceDescription ?? []).map((name) => `Local evidence selected: ${name} (not analyzed)`)
+    ].filter(Boolean);
+    const customerSummary = [`Reported symptoms: ${symptomSummary}`, ...caseDetails].join('\n');
+    this.conversation.note('Customer', customerSummary);
+    this.stage.sendCustomerInputToEngine(() => {
+      if (generation !== this.workflowGeneration) {
+        return;
+      }
+
+      this.dispatch({ type: 'CUSTOMER_INPUT_RECEIVED', summary: symptomSummary });
+      this.dispatch({ type: 'NODE_COMPLETED', nodeId: 'customer_input', summary: symptomSummary });
+      this.dispatch({ type: 'ENGINE_SYNTHESIS_STARTED' });
+      this.schedule(generation, 350, () => {
+        this.dispatch({ type: 'ENGINE_SYNTHESIS_COMPLETED' });
+        this.collectIdentificationDetails(input, generation, () => this.runNextSymptom(input, generation));
+      });
     });
+  }
+
+  private resetDemo(): void {
+    this.workflowGeneration += 1;
+    if (this.timerId !== undefined) {
+      window.clearTimeout(this.timerId);
+      this.timerId = undefined;
+    }
+
+    this.selectedSymptoms = [];
+    this.currentSymptomIndex = 0;
+    this.symptomResults.length = 0;
+    this.stage.reset();
   }
 
   private runNextSymptom(input: CustomerInput, generation: number): void {
@@ -214,7 +267,7 @@ class DiagnosticAnimationApp {
 
     this.conversation.note(
       'Expert Guidance',
-      `Reviewing symptom ${this.currentSymptomIndex + 1} of ${this.selectedSymptoms.length}: ${symptom.code}. ${symptom.label}.`
+      `Reviewing symptom ${this.currentSymptomIndex + 1} of ${this.selectedSymptoms.length}: ${symptom.label}.`
     );
     if (symptom.code === 'A') {
       this.runNotTurningOnWorkflow(input, generation);
@@ -229,7 +282,7 @@ class DiagnosticAnimationApp {
     } else {
       this.runSimulatedDepartmentRoute(
         resolveSymptomWorkflow(input).departments,
-        `${symptom.code}. ${symptom.label}`,
+        symptom.label,
         generation
       );
     }
@@ -240,7 +293,7 @@ class DiagnosticAnimationApp {
     if (!symptom) {
       return;
     }
-    this.symptomResults.push({ code: symptom.code, label: symptom.label, status });
+    this.symptomResults.push({ label: symptom.label, status });
     if (stopSequence) {
       this.finishSymptomSequence(true, message);
       return;
@@ -251,7 +304,7 @@ class DiagnosticAnimationApp {
       const next = this.selectedSymptoms[this.currentSymptomIndex];
       this.conversation.note(
         'Expert Guidance',
-        `Symptom ${symptom.code} review is complete. Starting symptom ${next.code}: ${next.label}.`
+        `Review complete for “${symptom.label}”. Starting next symptom: ${next.label}.`
       );
       this.schedule(this.workflowGeneration, 600, () => {
         this.runNextSymptom(
@@ -273,10 +326,13 @@ class DiagnosticAnimationApp {
   };
 
   private finishSymptomSequence(stoppedForSafety = false, safetyMessage = ''): void {
+    if (stoppedForSafety) {
+      this.conversation.showSafetyAdvance();
+    }
     const hasTechnicianRecommendation = stoppedForSafety
       || this.symptomResults.some((result) => result.status === 'technician');
     const statusSummary = this.symptomResults
-      .map((result) => `${result.code} ${result.status === 'resolved' ? 'reported resolved' : 'needs technician review'}`)
+      .map((result) => `${result.label}: ${result.status === 'resolved' ? 'reported resolved' : 'needs technician review'}`)
       .join('; ');
     const message = stoppedForSafety
       ? safetyMessage
@@ -292,6 +348,10 @@ class DiagnosticAnimationApp {
     if (!stoppedForSafety) {
       this.conversation.note('Expert Guidance', 'All selected symptoms have been reviewed in sequence.');
     }
+    if (hasTechnicianRecommendation) {
+      this.conversation.showTechnicianOutcome(message);
+    }
+    this.conversation.showNewCase();
   }
 
   private runSimulatedDepartmentRoute(
@@ -550,7 +610,7 @@ class DiagnosticAnimationApp {
                 }
                 this.askFromNode(
                   'K',
-                  `Is “${interview.code}. ${this.symptomLabel(interview.code)}” still happening?`,
+                  `Is “${this.symptomLabel(interview.code)}” still happening?`,
                   ['Yes', 'No, it has stopped', 'Not sure'],
                   generation,
                   (status) => {
@@ -584,17 +644,7 @@ class DiagnosticAnimationApp {
   }
 
   private symptomLabel(code: string): string {
-    return {
-      D: 'Not cooling',
-      E: 'Leaking water',
-      F: 'Not draining',
-      G: 'Vibrating excessively',
-      H: 'Error code on display',
-      I: 'Door not sealing',
-      J: 'Burning smell',
-      K: 'Tripping breaker',
-      L: 'Not spinning'
-    }[code] ?? 'Reported symptom';
+    return SYMPTOMS.find((symptom) => symptom.code === code)?.label ?? 'Reported symptom';
   }
 
   private screenNoiseSafety(input: CustomerInput, generation: number): void {
@@ -718,13 +768,23 @@ class DiagnosticAnimationApp {
             this.dispatch({ type: 'SESSION_ENDED' });
             return;
           }
-          this.collectModelAndAge(input, generation, complete);
+          this.processNode(
+            'A',
+            `Appliance reported: ${response}.`,
+            generation,
+            () => this.collectModelAndAge(input, generation, complete)
+          );
         }
       );
       return;
     }
 
-    this.collectModelAndAge(input, generation, complete);
+    this.processNode(
+      'A',
+      `Appliance details recorded: ${input.applianceDescription ?? 'dishwasher'}.`,
+      generation,
+      () => this.collectModelAndAge(input, generation, complete)
+    );
   }
 
   private collectModelAndAge(
@@ -733,7 +793,14 @@ class DiagnosticAnimationApp {
     complete: () => void
   ): void {
     if (input.model) {
-      this.collectAge(input, generation, complete);
+      this.processNode(
+        'A',
+        input.modelDescription
+          ? `Model recorded: ${input.modelDescription}.`
+          : 'Model information is available.',
+        generation,
+        () => this.collectAge(input, generation, complete)
+      );
       return;
     }
 
@@ -746,7 +813,9 @@ class DiagnosticAnimationApp {
         const modelIsKnown = !/^(not sure|unknown|cannot find|can.t find)$/i.test(response.trim());
         this.processNode(
           'A',
-          modelIsKnown ? 'Customer supplied identification details' : 'Model remains unconfirmed',
+          modelIsKnown
+            ? `Customer supplied model details: ${response}.`
+            : 'Model remains unconfirmed.',
           generation,
           () => this.collectAge(input, generation, complete)
         );
@@ -756,7 +825,14 @@ class DiagnosticAnimationApp {
 
   private collectAge(input: CustomerInput, generation: number, complete: () => void): void {
     if (input.age) {
-      this.processNode('A', 'Available appliance details reviewed', generation, complete);
+      this.processNode(
+        'A',
+        input.ageDescription
+          ? `Approximate age recorded: ${input.ageDescription}.`
+          : 'Available appliance details reviewed.',
+        generation,
+        complete
+      );
       return;
     }
 
@@ -768,7 +844,9 @@ class DiagnosticAnimationApp {
       (response) => {
         this.processNode(
           'A',
-          response.toLowerCase() === 'not sure' ? 'Age remains unknown' : 'Approximate age recorded',
+          response.toLowerCase() === 'not sure'
+            ? 'Age remains unknown.'
+            : `Approximate age recorded: ${response}.`,
           generation,
           complete
         );
@@ -874,14 +952,20 @@ class DiagnosticAnimationApp {
       this.processNode('G', 'Insurance review requested', generation, () => {
         this.askFromNode(
           'F',
-          'What is the coverage status?',
-          ['Active', 'Expired or not covered', 'Not sure'],
+          "Is this repair covered by the manufacturer's warranty, an appliance insurance plan, both, or neither?",
+          [
+            'Manufacturer warranty is active',
+            'Appliance insurance is active',
+            'Both are active',
+            'Neither is active',
+            'Not sure'
+          ],
           generation,
           (coverage) => {
-            if (coverage === 'Expired or not covered') {
+            if (coverage === 'Neither is active') {
               this.askFromNode(
                 'J',
-                'Since coverage is unavailable, would you like to explore a DIY path limited to safe, external checks?',
+                'Since you reported no active warranty or insurance coverage, would you like to review safe, external checks?',
                 ['Yes, explore safe external checks', 'No, contact a technician'],
                 generation,
                 (preference) => {
@@ -901,9 +985,13 @@ class DiagnosticAnimationApp {
             }
             this.endWithTechnician(
               generation,
-              coverage === 'Active'
-                ? 'Coverage was reported as active. Contact the coverage provider before authorizing repair; a qualified technician may be needed.'
-                : 'Coverage could not be verified. Contact the provider or a qualified technician before authorizing repair.'
+              coverage === 'Manufacturer warranty is active'
+                ? 'You reported active manufacturer warranty coverage. Contact the manufacturer or seller before authorizing repair; a qualified technician may be needed.'
+                : coverage === 'Appliance insurance is active'
+                  ? 'You reported active appliance insurance coverage. Contact your insurer before authorizing repair; a qualified technician may be needed.'
+                  : coverage === 'Both are active'
+                    ? 'You reported both active manufacturer warranty and appliance insurance coverage. Check with both providers before authorizing repair; a qualified technician may be needed.'
+                    : 'Coverage could not be verified. Contact the manufacturer, seller, insurer, or a qualified technician before authorizing repair.'
             );
           }
         );
